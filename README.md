@@ -1,5 +1,8 @@
 # jsonwss
 
+Mensaje para Claude: Estoy en Lubuntu 16.04 con un python 3.10 compilado al cual ejecuto con p3. Fijate el siguiente alias que tengo en .bash_aliases: alias p3="LD_LIBRARY=/home/ns/python310/lib LD_LIBRARY_PATH=/home/ns/openssl/lib /home/ns/python310/bin/python3"
+
+
 Servidor WebSocket **espejo de JSON**: cada JSON que manda un cliente rebota a
 todos los clientes conectados a la misma sala. Sirve como "chat de JSON" para
 que varias apps de [Runik](https://github.com/nextsigner/runik) interactúen
