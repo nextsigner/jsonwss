@@ -202,10 +202,11 @@ class Servidor:
     async def atender(self, reader, writer):
         ip = writer.get_extra_info("peername")
         ip = ip[0] if ip else "?"
+        log.info("Conexión entrante desde %s", ip)
         try:
             sala = await self.handshake(reader, writer)
         except Exception as e:
-            log.debug("Handshake fallido desde %s: %s", ip, e)
+            log.warning("Handshake fallido desde %s: %s", ip, e or type(e).__name__)
             writer.close()
             return
 
@@ -256,6 +257,14 @@ async def principal(args):
     srv = Servidor(solo_otros=args.solo_otros)
     server = await asyncio.start_server(srv.atender, args.host, args.port)
     log.info("jsonwss escuchando en ws://%s:%d/  (sala = ruta de la URL)", args.host, args.port)
+    try:
+        import socket
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        log.info("IP local de este equipo: %s  ->  los clientes usan ws://%s:%d/general", s.getsockname()[0], s.getsockname()[0], args.port)
+        s.close()
+    except OSError:
+        pass
     asyncio.create_task(srv.vigilar())
     async with server:
         await server.serve_forever()
