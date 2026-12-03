@@ -29,10 +29,39 @@ Opciones:
 | `--host 127.0.0.1` | Escucha solo en esa dirección (por defecto todas) |
 | `--solo-otros` | No devuelve el mensaje al cliente que lo mandó |
 | `--debug` | Registro más detallado |
+| `--revisar-cada 60` | Cada cuántos segundos busca cambios en GitHub (0 = nunca) |
 
 Si el servidor tiene firewall, abrir el puerto: `sudo ufw allow 8765/tcp`.
 
-Para dejarlo siempre corriendo, ver `jsonwss.service` (systemd).
+## Auto-actualización
+
+El servidor revisa GitHub cada 60 segundos. Si hay un commit nuevo en su rama,
+ejecuta `jsonwss.sh actualizar`, que **detiene el servidor, hace `git pull` y
+lo vuelve a arrancar** con las mismas opciones. Así, cada `git push` al repo
+llega solo al servidor en un minuto.
+
+`jsonwss.sh` también sirve para manejarlo a mano:
+
+```bash
+./jsonwss.sh iniciar --port 8765   # arranca en segundo plano
+./jsonwss.sh estado
+./jsonwss.sh detener
+./jsonwss.sh reiniciar
+./jsonwss.sh actualizar            # detiene, git pull, arranca
+tail -f jsonwss.log                # ver el registro
+```
+
+El script usa el Python 3.10 compilado de `/home/ns/python310` con sus
+bibliotecas (lo mismo que el alias `p3`, que dentro de un script no existe).
+Otras rutas: variables `JSONWSS_PY` y `JSONWSS_LIBS`.
+
+Para que arranque solo al prender el equipo, con `crontab -e` agregar:
+
+```
+@reboot sleep 20 && /home/ns/jsonwss/jsonwss.sh iniciar
+```
+
+(`jsonwss.service` es la alternativa con systemd, pero sin auto-actualización.)
 
 ## Protocolo
 

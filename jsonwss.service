@@ -1,4 +1,8 @@
-# Servicio systemd para dejar jsonwss siempre corriendo.
+# Servicio systemd para dejar jsonwss siempre corriendo SIN auto-actualización.
+# (systemd y la auto-actualización por jsonwss.sh no se llevan bien: si se usa
+#  este servicio, la auto-actualización queda apagada con --revisar-cada 0.
+#  Para tener auto-actualización, usar crontab @reboot como dice el README.)
+#
 # Ajustar User y las rutas, copiar a /etc/systemd/system/ y:
 #   sudo systemctl daemon-reload
 #   sudo systemctl enable --now jsonwss
@@ -11,7 +15,8 @@ Wants=network-online.target
 [Service]
 User=ns
 WorkingDirectory=/home/ns/jsonwss
-ExecStart=/usr/bin/python3 /home/ns/jsonwss/jsonwss.py --port 8765
+Environment=LD_LIBRARY_PATH=/home/ns/python310/lib:/home/ns/openssl/lib
+ExecStart=/home/ns/python310/bin/python3 /home/ns/jsonwss/jsonwss.py --port 8765 --revisar-cada 0
 Restart=always
 RestartSec=3
 

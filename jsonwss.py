@@ -26,7 +26,10 @@ import base64
 import hashlib
 import json
 import logging
+import os
 import struct
+import subprocess
+import sys
 import time
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -253,6 +256,59 @@ class Servidor:
                         await c.ping()
 
 
+DIR = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(DIR, "jsonwss.sh")
+
+
+async def git(*argumentos, timeout=60):
+    """Ejecuta git en la carpeta del servidor y devuelve (código, salida)."""
+    # git usa las bibliotecas del sistema, no las del Python compilado.
+    env = {k: v for k, v in os.environ.items() if k not in ("LD_LIBRARY_PATH", "LD_LIBRARY")}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    proc = await asyncio.create_subprocess_exec(
+        "git", *argumentos, cwd=DIR, env=env,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    try:
+        salida, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return 1, "tiempo agotado"
+    return proc.returncode, salida.decode("utf-8", "replace").strip()
+
+
+async def vigilar_repo(cada):
+    """Cada `cada` segundos compara el commit local con el de GitHub.
+    Si hay uno nuevo, lanza 'jsonwss.sh actualizar' (detiene, git pull, reinicia)."""
+    try:
+        cod, rama = await git("rev-parse", "--abbrev-ref", "HEAD")
+    except FileNotFoundError:
+        log.warning("Auto-actualización desactivada: git no está instalado")
+        return
+    if cod != 0:
+        log.warning("Auto-actualización desactivada: %s no es un repositorio git", DIR)
+        return
+    if not os.path.exists(SCRIPT):
+        log.warning("Auto-actualización desactivada: falta %s", SCRIPT)
+        return
+    log.info("Auto-actualización activa: se revisa GitHub (rama %s) cada %d s", rama, cada)
+    while True:
+        await asyncio.sleep(cada)
+        cod, local = await git("rev-parse", "HEAD")
+        cod2, remoto = await git("ls-remote", "origin", f"refs/heads/{rama}")
+        if cod != 0 or cod2 != 0 or not remoto:
+            log.debug("No se pudo consultar GitHub: %s", remoto)
+            continue
+        remoto = remoto.split()[0]
+        if remoto == local:
+            continue
+        log.info("Hay cambios en GitHub (%s -> %s). Actualizando...", local[:7], remoto[:7])
+        # En una sesión aparte, para que el script siga vivo cuando detenga a este proceso.
+        subprocess.Popen(["bash", SCRIPT, "actualizar", *sys.argv[1:]], cwd=DIR,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return
+
+
 async def principal(args):
     srv = Servidor(solo_otros=args.solo_otros)
     server = await asyncio.start_server(srv.atender, args.host, args.port)
@@ -266,6 +322,8 @@ async def principal(args):
     except OSError:
         pass
     asyncio.create_task(srv.vigilar())
+    if args.revisar_cada > 0:
+        asyncio.create_task(vigilar_repo(args.revisar_cada))
     async with server:
         await server.serve_forever()
 
@@ -276,6 +334,8 @@ def main():
     p.add_argument("--port", type=int, default=8765, help="puerto (por defecto 8765)")
     p.add_argument("--solo-otros", action="store_true", help="no devolver el mensaje al cliente que lo mandó")
     p.add_argument("--debug", action="store_true", help="mostrar más detalles en el registro")
+    p.add_argument("--revisar-cada", type=int, default=60, metavar="SEG",
+                   help="cada cuántos segundos buscar cambios en GitHub y auto-actualizarse (0 = nunca; por defecto 60)")
     args = p.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.debug else logging.INFO,
                         format="%(asctime)s %(levelname)s %(message)s")

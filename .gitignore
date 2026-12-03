@@ -1,0 +1,5 @@
+jsonwss.pid
+jsonwss.log
+jsonwss.args
+.jsonwss.lock
+__pycache__/
